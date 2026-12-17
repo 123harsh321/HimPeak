@@ -76,11 +76,11 @@ export default function App() {
     }
   };
 
-  const handleHeroSearch = ({ destination, stateFilter, travelDate, guests }) => {
+  const handleHeroSearch = ({ destination, stateFilter, startDate, guests }) => {
     setSelectedDestination(destination);
     setSelectedState(stateFilter);
     setSelectedCategory('All');
-    setSearchDate(travelDate);
+    setSearchDate(startDate || '');
     setSearchGuests(guests);
     scrollToPackages();
   };
