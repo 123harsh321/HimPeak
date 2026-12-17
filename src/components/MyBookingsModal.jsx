@@ -82,7 +82,8 @@ export default function MyBookingsModal({ isOpen, bookings, onClose, onCancelBoo
                       Total: <strong className="text-slate-900">₹{b.totalAmount.toLocaleString('en-IN')}</strong>
                     </span>
                     <span className="font-bold text-teal-700">
-                      Advance: ₹{b.advanceAmount.toLocaleString('en-IN')}
+                      Paid: ₹{b.advanceAmount.toLocaleString('en-IN')}
+                      {b.paymentMethod ? ` (${b.paymentMethod})` : ''}
                     </span>
                   </div>
                 </div>

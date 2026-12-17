@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { X, CheckCircle2, ShieldCheck, Calendar, Users, MapPin, Sparkles, Loader2 } from 'lucide-react';
+import { X, CheckCircle2, ShieldCheck, Calendar, Users, MapPin, Sparkles, CreditCard } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import PaymentGatewayStep from './PaymentGatewayStep';
 
 const TIER_ADDONS = {
   Standard: 0,
@@ -23,6 +24,7 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [notes, setNotes] = useState('');
+  const [step, setStep] = useState('details'); // 'details' | 'payment' | 'confirmed'
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedRecord, setConfirmedRecord] = useState(null);
@@ -34,8 +36,13 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
   const totalAmount = adults * perPersonPrice + children * childPrice;
   const advanceAmount = Math.round(totalAmount * 0.25);
 
-  const handleSubmit = async (e) => {
+  const handleDetailsContinue = (e) => {
     e.preventDefault();
+    setErrorMsg('');
+    setStep('payment');
+  };
+
+  const handlePaymentSuccess = async ({ paymentMethod, paymentReference }) => {
     setSubmitting(true);
     setErrorMsg('');
 
@@ -61,12 +68,15 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
           total_amount: totalAmount,
           advance_amount: advanceAmount,
           status: 'Confirmed',
+          payment_method: paymentMethod,
+          payment_status: 'Paid',
+          payment_reference: paymentReference,
         },
       ]);
 
       if (error) {
         setSubmitting(false);
-        setErrorMsg('Could not save your reservation. Please try again.');
+        setErrorMsg('Payment received, but could not save reservation. Please try again.');
         return;
       }
     }
@@ -88,6 +98,9 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
       notes,
       totalAmount,
       advanceAmount,
+      paymentMethod,
+      paymentStatus: 'Paid',
+      paymentReference,
       status: 'Confirmed',
       createdAt: new Date().toLocaleDateString('en-IN', {
         day: 'numeric',
@@ -97,6 +110,7 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
     };
     setSubmitting(false);
     setConfirmedRecord(record);
+    setStep('confirmed');
     onConfirmBooking(record);
   };
 
@@ -112,19 +126,23 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
           <X className="h-5 w-5" />
         </button>
 
-        {confirmedRecord ? (
+        {step === 'confirmed' && confirmedRecord ? (
           <div className="py-4 text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-50 text-teal-600">
               <CheckCircle2 className="h-10 w-10" />
             </div>
             <span className="mt-4 inline-block rounded-full bg-teal-100 px-3 py-1 text-xs font-bold text-teal-800">
-              Reservation Confirmed
+              Payment Successful & Reservation Confirmed
             </span>
             <h2 className="mt-3 font-display text-2xl font-extrabold text-slate-900">
               Pack Your Bags, {confirmedRecord.fullName}!
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Your trip reservation has been locked in. Our Shimla trip coordinator will reach out on{' '}
+              Your advance payment of{' '}
+              <span className="font-bold text-slate-900">
+                ₹{confirmedRecord.advanceAmount.toLocaleString('en-IN')}
+              </span>{' '}
+              is confirmed. Our Shimla coordinator will reach out on{' '}
               <span className="font-semibold text-slate-800">{confirmedRecord.phone}</span> with your stay & driver voucher.
             </p>
 
@@ -133,6 +151,12 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
                 <span className="text-slate-500">Booking Reference</span>
                 <span className="font-display font-extrabold text-teal-700">
                   {confirmedRecord.bookingId}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Payment Ref</span>
+                <span className="font-mono text-xs font-bold text-slate-800">
+                  {confirmedRecord.paymentReference} • {confirmedRecord.paymentMethod}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -159,14 +183,16 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
                 </span>
               </div>
               <div className="flex justify-between border-t border-slate-200 pt-2">
-                <span className="font-semibold text-slate-700">25% Reservation Advance</span>
-                <span className="font-display text-base font-extrabold text-rose-600">
+                <span className="font-semibold text-teal-800">Advance Paid</span>
+                <span className="font-display text-base font-extrabold text-teal-700">
                   ₹{confirmedRecord.advanceAmount.toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="flex justify-between text-xs text-slate-500">
-                <span>Total Package Value</span>
-                <span>₹{confirmedRecord.totalAmount.toLocaleString('en-IN')}</span>
+                <span>Balance Payable Before Trip</span>
+                <span>
+                  ₹{(confirmedRecord.totalAmount - confirmedRecord.advanceAmount).toLocaleString('en-IN')}
+                </span>
               </div>
             </div>
 
@@ -178,11 +204,23 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
               Done & View My Bookings
             </button>
           </div>
+        ) : step === 'payment' ? (
+          <PaymentGatewayStep
+            amount={advanceAmount}
+            packageTitle={pkg.title}
+            customerName={fullName}
+            customerEmail={email}
+            customerPhone={phone}
+            onBack={() => setStep('details')}
+            onSuccess={handlePaymentSuccess}
+            submitting={submitting}
+            errorMsg={errorMsg}
+          />
         ) : (
           <>
             <div>
               <span className="text-xs font-bold uppercase tracking-widest text-teal-600">
-                Reserve Your Mountain Trip
+                Step 1 of 2 • Reserve Your Mountain Trip
               </span>
               <h2 className="mt-1 font-display text-xl font-extrabold text-slate-900 sm:text-2xl pr-8">
                 {pkg.title}
@@ -192,7 +230,7 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+            <form onSubmit={handleDetailsContinue} className="mt-6 space-y-5">
               {/* Trip Details Row */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -355,22 +393,13 @@ export default function BookingModal({ pkg, initialDate, initialGuests, onClose,
                 </p>
               </div>
 
-              {errorMsg && (
-                <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
-                  {errorMsg}
-                </p>
-              )}
-
               <button
                 type="submit"
-                disabled={submitting}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500 py-3.5 text-sm font-bold text-white shadow-lg shadow-rose-500/25 hover:bg-rose-600 disabled:opacity-60 transition cursor-pointer"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500 py-3.5 text-sm font-bold text-white shadow-lg shadow-rose-500/25 hover:bg-rose-600 transition cursor-pointer"
               >
-                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                <CreditCard className="h-4 w-4" />
                 <span>
-                  {submitting
-                    ? 'Saving Reservation...'
-                    : `Confirm Reservation • ₹${advanceAmount.toLocaleString('en-IN')} Advance`}
+                  Proceed to Pay ₹{advanceAmount.toLocaleString('en-IN')} (UPI / Card)
                 </span>
               </button>
             </form>
